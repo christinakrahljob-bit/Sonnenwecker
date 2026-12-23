@@ -32,6 +32,7 @@ public class SettingsActivity extends Activity {
 
     private Ui ui;
     private Prefs prefs;
+    private LinearLayout lightBox;
     private LinearLayout bridgeRow, automationRow, placeRow, speakerRow, stationRow;
     private ImageView bridgeIcon, automationIcon;
     private RadioGroup fadeGroup;
@@ -53,6 +54,7 @@ public class SettingsActivity extends Activity {
         root.addView(body);
 
         buildSunrise(body);
+        buildLight(body);
         buildGreeting(body);
         buildSpeaker(body);
         buildBackup(body);
@@ -72,6 +74,7 @@ public class SettingsActivity extends Activity {
             BridgeSync.sync(this, true);
             runOnUiThread(this::refreshHue);
         }).start();
+        loadLight();
     }
 
     // ---------- Sonnenaufgang ----------
@@ -219,11 +222,159 @@ public class SettingsActivity extends Activity {
                             runOnUiThread(() -> {
                                 Toast.makeText(this, "Gekoppelt ✓", Toast.LENGTH_SHORT).show();
                                 refreshHue();
+                                loadLight();
                             });
                         } catch (Exception e) {
                             runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
                         }
                     }).start();
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    // ---------- Licht-Widget ----------
+
+    private void buildLight(LinearLayout body) {
+        body.addView(ui.section("Licht-Widget"), ui.top(8));
+        LinearLayout card = ui.card(ui.p.surface, 20);
+        card.setPadding(0, ui.dp(4), 0, ui.dp(4));
+        lightBox = ui.col();
+        card.addView(lightBox, ui.fill());
+
+        LinearLayout tb = ui.col();
+        tb.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(16));
+        android.widget.Button add = ui.tonal("Widget zum Startbildschirm hinzufügen");
+        add.setOnClickListener(v -> {
+            android.appwidget.AppWidgetManager m = getSystemService(android.appwidget.AppWidgetManager.class);
+            boolean ok = m != null && m.isRequestPinAppWidgetSupported()
+                    && m.requestPinAppWidget(new android.content.ComponentName(this, LichtWidget.class), null, null);
+            if (!ok) {
+                Toast.makeText(this, "Startbildschirm gedrückt halten → Widgets → Sonnenwecker", Toast.LENGTH_LONG).show();
+            }
+        });
+        tb.addView(add, ui.fill());
+        card.addView(tb);
+        body.addView(card, ui.fill());
+        refreshLight(null);
+    }
+
+    /** Sucht beim ersten Mal die Räume auf der Bridge. */
+    private void loadLight() {
+        refreshLight(null);
+        if (prefs.hueUser().isEmpty() || !LightControl.load(prefs).isEmpty()) return;
+        new Thread(() -> {
+            String error = null;
+            try {
+                LightControl.ensureRooms(prefs);
+            } catch (Exception e) {
+                error = LightControl.explain(e);
+            }
+            String msg = error;
+            runOnUiThread(() -> refreshLight(msg));
+        }).start();
+    }
+
+    private void refreshLight(String error) {
+        lightBox.removeAllViews();
+        List<LightControl.Room> rooms = LightControl.load(prefs);
+        StringBuilder names = new StringBuilder();
+        for (LightControl.Room r : rooms) names.append(names.length() > 0 ? ", " : "").append(r.name);
+        String sub = prefs.hueUser().isEmpty() ? "Zuerst die Hue Bridge koppeln"
+                : error != null ? error : rooms.isEmpty() ? "Tippen zum Auswählen" : names.toString();
+        LinearLayout row = ui.listRow("Räume", sub, ui.icon(R.drawable.i_chevron, ui.p.muted, 20));
+        ui.clickable(row, this::roomsDialog);
+        lightBox.addView(row);
+        for (LightControl.Room r : rooms) {
+            lightBox.addView(ui.divider());
+            LinearLayout sr = ui.listRow("Szene: " + r.name,
+                    r.scene.isEmpty() ? "Einfach an (wie zuletzt)" : r.sceneName,
+                    ui.icon(R.drawable.i_chevron, ui.p.muted, 20));
+            ui.clickable(sr, () -> sceneDialog(r.id));
+            lightBox.addView(sr);
+        }
+    }
+
+    private void roomsDialog() {
+        if (prefs.hueUser().isEmpty()) {
+            pairDialog();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                List<LightControl.Room> all = LightControl.fetchRooms(prefs.hueIp(), prefs.hueUser());
+                runOnUiThread(() -> chooseRooms(all));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, LightControl.explain(e), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void chooseRooms(List<LightControl.Room> all) {
+        if (isFinishing()) return;
+        List<LightControl.Room> current = LightControl.load(prefs);
+        String[] names = new String[all.size()];
+        boolean[] checked = new boolean[all.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = all.get(i).name;
+            for (LightControl.Room c : current) {
+                if (c.id.equals(all.get(i).id)) {
+                    checked[i] = true;
+                    all.get(i).scene = c.scene; // gewählte Szene behalten
+                    all.get(i).sceneName = c.sceneName;
+                }
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Welche Räume?")
+                .setMultiChoiceItems(names, checked, (d, i, on) -> checked[i] = on)
+                .setPositiveButton("Übernehmen", (d, w) -> {
+                    List<LightControl.Room> chosen = new java.util.ArrayList<>();
+                    for (int i = 0; i < checked.length; i++) if (checked[i]) chosen.add(all.get(i));
+                    if (chosen.isEmpty()) {
+                        Toast.makeText(this, "Bitte mindestens einen Raum wählen", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    LightControl.save(prefs, chosen);
+                    refreshLight(null);
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void sceneDialog(String roomId) {
+        new Thread(() -> {
+            try {
+                List<String[]> scenes = LightControl.fetchScenes(prefs.hueIp(), prefs.hueUser(), roomId);
+                runOnUiThread(() -> chooseScene(roomId, scenes));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, LightControl.explain(e), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void chooseScene(String roomId, List<String[]> scenes) {
+        if (isFinishing()) return;
+        List<LightControl.Room> rooms = LightControl.load(prefs);
+        LightControl.Room room = null;
+        for (LightControl.Room r : rooms) if (r.id.equals(roomId)) room = r;
+        if (room == null) return;
+        LightControl.Room target = room;
+        String[] names = new String[scenes.size() + 1];
+        names[0] = "Einfach an (wie zuletzt)";
+        int checked = 0;
+        for (int i = 0; i < scenes.size(); i++) {
+            names[i + 1] = scenes.get(i)[1];
+            if (scenes.get(i)[0].equals(room.scene)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Szene: " + room.name)
+                .setSingleChoiceItems(names, checked, (d, which) -> {
+                    target.scene = which == 0 ? "" : scenes.get(which - 1)[0];
+                    target.sceneName = which == 0 ? "" : scenes.get(which - 1)[1];
+                    LightControl.save(prefs, rooms);
+                    refreshLight(null);
+                    d.dismiss();
                 })
                 .setNegativeButton("Abbrechen", null)
                 .show();

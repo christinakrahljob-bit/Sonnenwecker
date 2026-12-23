@@ -97,6 +97,18 @@
             android:directBootAware="true"
             android:exported="false" />
 
+        <receiver
+            android:name=".LichtWidget"
+            android:exported="false"
+            android:label="Licht an/aus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/licht_widget" />
+        </receiver>
+
         <service
             android:name=".WakeService"
             android:directBootAware="true"

@@ -124,6 +124,12 @@ public final class Prefs {
     public String hueSync() { return sp.getString("hueSync", "Noch nicht mit der Hue-Automation abgeglichen."); }
     public boolean hueOk() { return sp.getBoolean("hueOk", false); }
 
+    // --- Licht-Widget ---
+    /** Räume und Szenen für das Widget (siehe LightControl.Room). */
+    public String lightRooms() { return sp.getString("lightRooms", "[]"); }
+    /** Zuletzt bekannter Zustand: "on", "off" oder leer (unbekannt). */
+    public String lightState() { return sp.getString("lightState", ""); }
+
     // --- Status ---
     public boolean statusOk() { return sp.getBoolean("statusOk", true); }
 

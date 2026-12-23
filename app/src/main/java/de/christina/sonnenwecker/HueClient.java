@@ -23,7 +23,7 @@ public final class HueClient {
 
     /** Sucht die Bridge über den Philips-Dienst. Gibt die IP zurück oder null. */
     public static String discover() throws Exception {
-        String[] r = http("GET", "https://discovery.meethue.com/", null, null);
+        String[] r = http("GET", "https://discovery.meethue.com/", null, null, 2500, 4000);
         JSONArray a = new JSONArray(r[1]);
         if (a.length() == 0) return null;
         return a.getJSONObject(0).optString("internalipaddress", null);
@@ -61,6 +61,49 @@ public final class HueClient {
         }
     }
 
+    // ---------- Licht: Räume, Szenen, An/Aus ----------
+
+    /** Kurze Wartezeiten, damit das Widget schnell eine Rückmeldung gibt. */
+    private static final int CONNECT_MS = 2500, READ_MS = 4000;
+
+    /** Liest eine Liste von der Bridge, z. B. "room", "scene" oder "grouped_light/<id>". */
+    public static JSONArray list(String ip, String user, String resource) throws Exception {
+        String[] r = http("GET", "https://" + ip + "/clip/v2/resource/" + resource, null, user, CONNECT_MS, READ_MS);
+        check(r);
+        return new JSONObject(r[1]).getJSONArray("data");
+    }
+
+    /** Schaltet alle Lampen eines Raums (grouped_light) an oder aus. */
+    public static void setGroup(String ip, String user, String groupId, boolean on) throws Exception {
+        check(http("PUT", "https://" + ip + "/clip/v2/resource/grouped_light/" + groupId,
+                new JSONObject().put("on", new JSONObject().put("on", on)).toString(), user, CONNECT_MS, READ_MS));
+    }
+
+    /** Ruft eine Szene aus der Hue-App auf. */
+    public static void recallScene(String ip, String user, String sceneId) throws Exception {
+        check(http("PUT", "https://" + ip + "/clip/v2/resource/scene/" + sceneId,
+                new JSONObject().put("recall", new JSONObject().put("action", "active")).toString(), user, CONNECT_MS, READ_MS));
+    }
+
+    /** Antwort der Bridge mit einem Fehler (im Gegensatz zu „nicht erreichbar“). */
+    public static final class BridgeException extends Exception {
+        final int code;
+        BridgeException(int code, String text) {
+            super("Bridge lehnt ab (HTTP " + code + "): " + shorten(text));
+            this.code = code;
+        }
+    }
+
+    private static void check(String[] r) throws BridgeException {
+        int code = Integer.parseInt(r[0]);
+        JSONArray errors = null;
+        try {
+            errors = new JSONObject(r[1]).optJSONArray("errors");
+        } catch (Exception ignored) {
+        }
+        if (code != 200 || (errors != null && errors.length() > 0)) throw new BridgeException(code, r[1]);
+    }
+
     static String shorten(String s) {
         if (s == null) return "";
         s = s.replace('\n', ' ');
@@ -69,6 +112,10 @@ public final class HueClient {
 
     /** @return {HTTP-Status, Antworttext} */
     static String[] http(String method, String url, String body, String hueKey) throws Exception {
+        return http(method, url, body, hueKey, 8000, 10000);
+    }
+
+    private static String[] http(String method, String url, String body, String hueKey, int connectMs, int readMs) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         if (c instanceof HttpsURLConnection && !url.contains("meethue.com")) {
             // Die Bridge hat ein eigenes Zertifikat – im eigenen WLAN unkritisch.
@@ -81,8 +128,8 @@ public final class HueClient {
             ((HttpsURLConnection) c).setSSLSocketFactory(ctx.getSocketFactory());
             ((HttpsURLConnection) c).setHostnameVerifier((h, s) -> true);
         }
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(10000);
+        c.setConnectTimeout(connectMs);
+        c.setReadTimeout(readMs);
         c.setRequestMethod(method);
         if (hueKey != null) c.setRequestProperty("hue-application-key", hueKey);
         if (body != null) {

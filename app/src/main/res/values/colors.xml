@@ -3,4 +3,11 @@
     <color name="icon_background">#2B2550</color>
     <color name="bg">#FFF8F1</color>
     <color name="wake_bg">#121016</color>
+    <!-- Licht-Widget -->
+    <color name="w_bg">#FFF8F1</color>
+    <color name="w_track">#EFE3D3</color>
+    <color name="w_text">#3B342C</color>
+    <color name="w_icon">#8A4D00</color>
+    <color name="w_off">#3B342C</color>
+    <color name="w_on_off">#FFF8F1</color>
 </resources>
