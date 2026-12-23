@@ -5,10 +5,12 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/** Schaltet das Licht der gewählten Räume an (mit Szene) und aus. Alle Netzaufrufe sind blockierend. */
+/** Schaltet das Licht der gewählten Räume einzeln an (mit Szene) und aus. Alle Netzaufrufe sind blockierend. */
 final class LightControl {
     private LightControl() { }
 
@@ -118,58 +120,34 @@ final class LightControl {
         return rooms;
     }
 
-    /** Brennt in mindestens einem der Räume Licht? */
-    static boolean anyOn(String ip, String user, List<Room> rooms) throws Exception {
+    /** Zustand aller Räume mit einer einzigen Abfrage: Raum-ID → an/aus. */
+    static Map<String, Boolean> states(String ip, String user, List<Room> rooms) throws Exception {
         JSONArray a = HueClient.list(ip, user, "grouped_light");
+        Map<String, Boolean> out = new HashMap<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            JSONObject on = o.optJSONObject("on");
-            for (Room r : rooms) {
-                if (r.group.equals(o.optString("id")) && on != null && on.optBoolean("on", false)) return true;
-            }
+            for (Room r : rooms) if (r.group.equals(o.optString("id"))) out.put(r.id, isOn(o));
         }
-        return false;
+        return out;
+    }
+
+    /** Brennt in diesem Raum gerade Licht? */
+    static boolean isOn(String ip, String user, Room r) throws Exception {
+        return isOn(HueClient.list(ip, user, "grouped_light/" + r.group).getJSONObject(0));
+    }
+
+    private static boolean isOn(JSONObject group) {
+        JSONObject on = group.optJSONObject("on");
+        return on != null && on.optBoolean("on", false);
     }
 
     // ---------- Schalten ----------
 
     /**
-     * Schaltet alle Räume gleichzeitig. Ein Raum, der nicht reagiert, hält die anderen nicht auf.
+     * Schaltet einen Raum an (mit seiner Szene) oder aus.
      * @return Hinweis (z. B. gelöschte Szene) oder null
      */
-    static String switchAll(String ip, String user, List<Room> rooms, boolean on) throws Exception {
-        Exception[] errors = new Exception[rooms.size()];
-        String[] notes = new String[rooms.size()];
-        Thread[] threads = new Thread[rooms.size()];
-        for (int i = 0; i < threads.length; i++) {
-            int n = i;
-            threads[i] = new Thread(() -> {
-                try {
-                    notes[n] = switchRoom(ip, user, rooms.get(n), on);
-                } catch (Exception e) {
-                    errors[n] = e;
-                }
-            });
-            threads[i].start();
-        }
-        for (Thread t : threads) t.join();
-
-        int failed = 0;
-        Exception first = null;
-        StringBuilder names = new StringBuilder();
-        for (int i = 0; i < errors.length; i++) {
-            if (errors[i] == null) continue;
-            failed++;
-            if (first == null) first = errors[i];
-            names.append(names.length() > 0 ? ", " : "").append(rooms.get(i).name);
-        }
-        if (failed == rooms.size() && first != null) throw first;
-        if (failed > 0) throw new UserException(names + " reagiert nicht");
-        for (String s : notes) if (s != null) return s;
-        return null;
-    }
-
-    private static String switchRoom(String ip, String user, Room r, boolean on) throws Exception {
+    static String switchRoom(String ip, String user, Room r, boolean on) throws Exception {
         if (on && !r.scene.isEmpty()) {
             try {
                 HueClient.recallScene(ip, user, r.scene);

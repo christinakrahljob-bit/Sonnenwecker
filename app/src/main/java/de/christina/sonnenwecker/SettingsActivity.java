@@ -267,6 +267,7 @@ public class SettingsActivity extends Activity {
             String error = null;
             try {
                 LightControl.ensureRooms(prefs);
+                LichtWidget.updateNow(this);
             } catch (Exception e) {
                 error = LightControl.explain(e);
             }
@@ -336,6 +337,7 @@ public class SettingsActivity extends Activity {
                         return;
                     }
                     LightControl.save(prefs, chosen);
+                    LichtWidget.updateNow(this);
                     refreshLight(null);
                 })
                 .setNegativeButton("Abbrechen", null)

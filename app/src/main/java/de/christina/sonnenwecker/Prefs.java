@@ -128,7 +128,8 @@ public final class Prefs {
     /** Räume und Szenen für das Widget (siehe LightControl.Room). */
     public String lightRooms() { return sp.getString("lightRooms", "[]"); }
     /** Zuletzt bekannter Zustand: "on", "off" oder leer (unbekannt). */
-    public String lightState() { return sp.getString("lightState", ""); }
+    public String lightState(String roomId) { return sp.getString("light_" + roomId, ""); }
+    public void setLightState(String roomId, String state) { setString("light_" + roomId, state); }
 
     // --- Status ---
     public boolean statusOk() { return sp.getBoolean("statusOk", true); }
