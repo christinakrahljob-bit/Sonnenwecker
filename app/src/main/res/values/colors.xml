@@ -7,4 +7,5 @@
     <color name="w_bg">#FFF8F1</color>
     <color name="w_track">#EFE3D3</color>
     <color name="w_text">#3B342C</color>
+    <color name="w_warn">#8A4D00</color>
 </resources>

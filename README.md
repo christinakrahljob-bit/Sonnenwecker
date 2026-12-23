@@ -1,6 +1,6 @@
 # Sonnenwecker
 
-*Stand: 23.12.2026, 09:08 Uhr*
+*Stand: 23.12.2026, 09:14 Uhr*
 
 Android-Wecker-App. Jeder Wecker löst denselben Ablauf aus:
 
@@ -49,13 +49,13 @@ Jeder Wecker hat seine eigene Stimme: Wecker aufklappen → **Begrüßung** → 
 
 ## Licht-Widget
 
-Ein Schalter pro Raum auf dem Startbildschirm. Ein Tipp schaltet das Licht in diesem Raum um; die Kachel ist gelb, wenn es an ist.
+Ein Schalter pro Raum auf dem Startbildschirm, zusammen eine Kachel groß: Couch = Wohnzimmer, Bett = Schlafzimmer. Ein Tipp schaltet das Licht in diesem Raum um. Gelb = an, grau = aus, blasses Symbol = Zustand unbekannt, Warnzeichen = Schalten fehlgeschlagen.
 
 - **Hinzufügen:** Einstellungen → Licht-Widget → „Widget zum Startbildschirm hinzufügen“.
 - **Räume:** Die App wählt Wohnzimmer und Schlafzimmer von selbst vor.
 - **Szene:** Für jeden Raum wählst du eine Szene aus der Hue-App. Ohne Szene geht das Licht so an, wie es zuletzt war.
 - Das Handy muss im selben WLAN sein wie die Hue Bridge.
-- Die Schalter stehen nebeneinander; ist das Widget schmal und hoch, stehen sie untereinander.
+- Das Widget lässt sich größer ziehen; die Schalter ordnen sich passend an.
 
 ## Gut zu wissen
 

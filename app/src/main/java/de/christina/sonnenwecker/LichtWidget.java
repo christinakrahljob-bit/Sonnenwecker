@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -186,8 +187,7 @@ public class LichtWidget extends AppWidgetProvider {
         // Hochformat: Breite = MIN_WIDTH, Höhe = MAX_HEIGHT
         int width = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;
         int height = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
-        int count = Math.max(1, rooms.size());
-        boolean stacked = width > 0 && width < count * 100 && height >= count * 50 + 10;
+        boolean stacked = height >= width; // Schalter so legen, dass die Tippflächen möglichst groß sind
 
         RemoteViews v = new RemoteViews(ctx.getPackageName(), stacked ? R.layout.licht_widget_v : R.layout.licht_widget);
         v.removeAllViews(android.R.id.background);
@@ -196,27 +196,41 @@ public class LichtWidget extends AppWidgetProvider {
                 new Intent(ctx, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (rooms.isEmpty()) {
-            v.addView(android.R.id.background, tile(ctx, tile, "Licht", "Einrichten", false, settings));
+            v.addView(android.R.id.background, tile(ctx, tile, R.drawable.i_settings, "Licht-Widget einrichten", false, 255, false, settings));
             return v;
         }
         for (LightControl.Room r : rooms) {
             String state = p.lightState(r.id);
-            Integer busy = BUSY.get(r.id);
-            String error = ERRORS.get(r.id);
-            String text = busy != null && busy > 0 ? "…" : error != null ? error
-                    : "on".equals(state) ? "An" : "off".equals(state) ? "Aus" : "Umschalten";
-            v.addView(android.R.id.background, tile(ctx, tile, r.name, text, "on".equals(state), send(ctx, r.id)));
+            Integer n = BUSY.get(r.id);
+            boolean busy = n != null && n > 0;
+            boolean error = ERRORS.containsKey(r.id);
+            String text = busy ? "wird geschaltet" : error ? "Fehler beim Schalten"
+                    : "on".equals(state) ? "an" : "off".equals(state) ? "aus" : "Zustand unbekannt";
+            // Blasses Symbol: wird gerade geschaltet oder Zustand unbekannt
+            int alpha = busy || state.isEmpty() ? 110 : 255;
+            v.addView(android.R.id.background, tile(ctx, tile, icon(r.name), "Licht " + r.name + ", " + text,
+                    "on".equals(state), alpha, error && !busy, send(ctx, r.id)));
         }
         return v;
     }
 
-    private static RemoteViews tile(Context ctx, int layout, String name, String state, boolean on, PendingIntent tap) {
+    private static int icon(String room) {
+        String n = room.toLowerCase(Locale.GERMANY);
+        if (n.contains("schlaf")) return R.drawable.i_bed;
+        if (n.contains("wohn")) return R.drawable.i_couch;
+        return R.drawable.i_sun;
+    }
+
+    private static RemoteViews tile(Context ctx, int layout, int icon, String description, boolean on, int alpha,
+                                    boolean warn, PendingIntent tap) {
         RemoteViews t = new RemoteViews(ctx.getPackageName(), layout);
+        int shown = on ? R.id.w_on : R.id.w_off;
         t.setViewVisibility(R.id.w_on, on ? View.VISIBLE : View.GONE);
         t.setViewVisibility(R.id.w_off, on ? View.GONE : View.VISIBLE);
-        t.setTextViewText(on ? R.id.w_on_name : R.id.w_off_name, name);
-        t.setTextViewText(on ? R.id.w_on_state : R.id.w_off_state, state);
-        t.setContentDescription(R.id.w_tile, "Licht " + name + ", " + ("…".equals(state) ? "wird geschaltet" : state));
+        t.setImageViewResource(shown, icon);
+        t.setInt(shown, "setImageAlpha", alpha);
+        t.setViewVisibility(R.id.w_warn, warn ? View.VISIBLE : View.GONE);
+        t.setContentDescription(R.id.w_tile, description);
         t.setOnClickPendingIntent(R.id.w_tile, tap);
         return t;
     }

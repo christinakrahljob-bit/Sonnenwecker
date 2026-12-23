@@ -6,4 +6,4 @@
     android:background="@drawable/w_bg"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="5dp"></LinearLayout>
+    android:padding="4dp"></LinearLayout>
